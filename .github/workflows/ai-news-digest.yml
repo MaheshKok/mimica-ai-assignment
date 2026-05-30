@@ -1,0 +1,44 @@
+name: AI news digest
+
+on:
+  schedule:
+    # GitHub Actions cannot express a true rolling "every 5 hours from 03:00"
+    # cadence across midnight. Run hourly and let scripts/should_run_ai_news_digest.py
+    # execute only at due times: 03:00, 08:00, 13:00, 18:00, 23:00, 04:00, ... UTC.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check whether digest is due
+        id: due
+        run: |
+          if python scripts/should_run_ai_news_digest.py; then
+            echo "run_digest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_digest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate top 10 AI news digest
+        if: steps.due.outputs.run_digest == 'true' || github.event_name == 'workflow_dispatch'
+        run: python scripts/ai_news_digest.py --output data/ai_news_digest.md
+
+      - name: Commit digest update
+        if: steps.due.outputs.run_digest == 'true' || github.event_name == 'workflow_dispatch'
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Update AI news digest"
+          file_pattern: data/ai_news_digest.md
