@@ -141,7 +141,22 @@ def collect_news(now: datetime) -> list[NewsItem]:
                     continue
                 if item.published_at is not None and item.published_at < cutoff:
                     continue
-                by_title.setdefault(_dedupe_key(item.title), item)
+                key = _dedupe_key(item.title)
+                existing = by_title.get(key)
+                if existing is None:
+                    by_title[key] = item
+                else:
+                    # Keep higher-quality source; use latest published_at as tiebreaker
+                    item_weight = _source_weight(item.source)
+                    existing_weight = _source_weight(existing.source)
+                    if item_weight > existing_weight:
+                        by_title[key] = item
+                    elif item_weight == existing_weight:
+                        if item.published_at is not None and existing.published_at is not None:
+                            if item.published_at > existing.published_at:
+                                by_title[key] = item
+                        elif item.published_at is not None:
+                            by_title[key] = item
         except (ElementTree.ParseError, OSError) as exc:
             failures.append(f"- {url}: {exc}")
 
@@ -219,9 +234,15 @@ def _parse_datetime(value: str) -> datetime | None:
     if not value:
         return None
     try:
-        parsed = email.utils.parsedate_to_datetime(value)
+        # First attempt ISO-8601/RFC3339 parsing
+        normalized = value.replace("Z", "+00:00") if value.endswith("Z") else value
+        parsed = datetime.fromisoformat(normalized)
     except (TypeError, ValueError):
-        return None
+        # Fall back to RFC 2822 format
+        try:
+            parsed = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
@@ -234,6 +255,11 @@ def _clean_text(value: str) -> str:
 
 def _dedupe_key(title: str) -> str:
     return re.sub(r"\W+", " ", title.lower()).strip()
+
+
+def _source_weight(source: str) -> int:
+    """Return a source weight for quality comparison, higher is better."""
+    return SOURCE_WEIGHTS.get(source, 3)
 
 
 def _feed_name(url: str) -> str:

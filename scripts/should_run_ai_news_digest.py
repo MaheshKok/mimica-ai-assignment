@@ -11,14 +11,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.ai_news_digest import AI_NEWS_DIGEST_SCHEDULE  # noqa: E402
+from app.core.ai_news_digest import (  # noqa: E402
+    AI_NEWS_DIGEST_DUE_TOLERANCE,
+    AI_NEWS_DIGEST_SCHEDULE,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point used by GitHub Actions."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--now", type=str, help="Override current UTC time, ISO-8601.")
-    parser.add_argument("--tolerance-minutes", type=int, default=10)
+    parser.add_argument(
+        "--tolerance-minutes",
+        type=int,
+        default=int(AI_NEWS_DIGEST_DUE_TOLERANCE.total_seconds() / 60),
+    )
     args = parser.parse_args(argv)
 
     now = datetime.now(UTC) if args.now is None else datetime.fromisoformat(args.now)
