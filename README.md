@@ -64,6 +64,36 @@ You can stop the stack with:
 docker compose down
 ```
 
+
+## AI news digest schedule
+
+The top-10 AI news digest is visible in [`data/ai_news_digest.md`](data/ai_news_digest.md).
+A scheduled GitHub Actions workflow updates that Markdown file with 10 ranked AI news
+items, source links, and publish timestamps.
+
+The workflow lives at `.github/workflows/ai-news-digest.yml` and runs on GitHub-hosted
+Actions runners, not inside this FastAPI service and not on a separate cloud server.
+Because GitHub cron cannot express a true rolling "every 5 hours from 03:00" cadence
+across midnight, the workflow wakes up hourly and then runs `scripts/should_run_ai_news_digest.py`
+to decide whether the digest is actually due. Due times are anchored at 03:00 UTC and
+continue every five hours:
+
+- 03:00 UTC
+- 08:00 UTC
+- 13:00 UTC
+- 18:00 UTC
+- 23:00 UTC
+- 04:00 UTC the next day, then every five hours after that
+
+When the job is due, `scripts/ai_news_digest.py` fetches public RSS feeds, ranks AI-related
+stories by source, recency, and impact keywords, writes the digest to `data/ai_news_digest.md`,
+and commits the updated file back to the repository. You can also run it manually from the
+GitHub Actions tab with **AI news digest → Run workflow**, or locally with:
+
+```bash
+python scripts/ai_news_digest.py --output data/ai_news_digest.md
+```
+
 ## Running the live stack
 
 ```bash
